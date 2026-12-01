@@ -1,6 +1,6 @@
 {
- "_last_daily": 20787,
- "_last_run": "2026-11-30 14:34",
+ "_last_daily": 20788,
+ "_last_run": "2026-12-01 05:09",
  "carry": {
   "base": 332023.0916408197,
   "last_day": null,
@@ -14,8 +14,8 @@
  "s2": {
   "base": 415021.73321639426,
   "last_bar": {
-   "BTC-USDT-SWAP": 1796025600000,
-   "ETH-USDT-SWAP": 1796025600000
+   "BTC-USDT-SWAP": 1796083200000,
+   "ETH-USDT-SWAP": 1796083200000
   },
   "mode": "RUN",
   "peak": 415021.73321639426,

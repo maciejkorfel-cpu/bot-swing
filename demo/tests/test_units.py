@@ -259,5 +259,43 @@ class TestS2Sizing(unittest.TestCase):
         self.assertNotIn("BTC-USDT-SWAP", st["s2"]["pos"])
 
 
+class TestConnection(unittest.TestCase):
+    """Błąd OKX przy starcie: jedno powiadomienie, bez wywalania przebiegu; blokada demo nadal kończy bota."""
+    def setUp(self):
+        from demo import bot
+        self.bot, self.sent = bot, []
+        self.path = os.path.join(tempfile.mkdtemp(), "st.json")
+        for p in (mock.patch.object(bot, "STATE", self.path), mock.patch.object(bot, "ENABLE_S2", False),
+                  mock.patch.object(bot, "ENABLE_CARRY", False), mock.patch.object(bot, "commands"),
+                  mock.patch.object(bot.notify, "send", lambda s, t, dry=False: self.sent.append(t) or True),
+                  mock.patch.dict(os.environ, {"OKX_DEMO": "1", "OKX_API_KEY": "k",
+                                               "OKX_API_SECRET": "s", "OKX_API_PASSPHRASE": "p"})):
+            p.start(); self.addCleanup(p.stop)
+
+    def go(self, err=None):
+        with mock.patch.object(self.bot, "Exchange", side_effect=err):
+            self.bot.run()
+
+    def test_one_alert_then_recovery(self):
+        e = okx.OkxError("/api/v5/account/config", "50119", "API key doesn't exist")
+        self.go(e); self.go(e)
+        self.assertEqual(len(self.sent), 1)
+        self.assertIn("50119", self.sent[0])
+        self.go(okx.OkxError("/api/v5/account/config", "50001", "unavailable"))
+        self.assertEqual(len(self.sent), 2)
+        self.go(); self.go()
+        self.assertEqual(len(self.sent), 3)
+        self.assertIn("wróciło", self.sent[2])
+
+    def test_network_error(self):
+        import requests
+        self.go(requests.ConnectionError("x"))
+        self.assertEqual(len(self.sent), 1)
+
+    def test_guard_still_stops(self):
+        with self.assertRaises(SystemExit):
+            self.go(okx.DemoGuardError("klucz realny"))
+
+
 if __name__ == "__main__":
     unittest.main()

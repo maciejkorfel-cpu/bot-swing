@@ -8,7 +8,7 @@ import json, os, sys, time, traceback
 import requests
 
 from . import journal, notify, s2
-from .okx import OkxDemo, DemoGuardError, require_demo_env, candles
+from .okx import OkxDemo, DemoGuardError, OkxError, require_demo_env, candles
 from .exchange import Exchange
 from .s2_live import S2Live, INSTS, _iso
 from .carry_live import CarryLive
@@ -114,6 +114,21 @@ def commands(session, st, send):
             st["_force_summary"] = True
 
 
+CONN_REMIND_MS = 24 * 3600_000
+
+
+def connection_failed(st, send, now, err):
+    """Brak połączenia z OKX przy starcie: jedno powiadomienie na kod błędu (przypomnienie co 24 h), kolejny przebieg próbuje dalej."""
+    code = getattr(err, "code", None) or type(err).__name__
+    prev = st.get("_conn_err") or {}
+    if prev.get("code") != code or now - prev.get("ms", 0) >= CONN_REMIND_MS:
+        if send(f"⚠️ Bot DEMO nie może połączyć się z OKX (kod {code}):\n{str(err)[:300]}\n"
+                "Bot nie handluje, próbuje dalej przy każdym przebiegu. Dam znać, gdy połączenie wróci."):
+            st["_conn_err"] = {"code": code, "ms": now}
+    save_state(st)
+    print(f"::warning::{_iso(now)} UTC | brak połączenia z OKX (kod {code}): {str(err)[:300]}")
+
+
 def run(dry=False):
     require_demo_env()
     session = requests.Session()
@@ -128,6 +143,11 @@ def run(dry=False):
         send(f"🛑 Bot DEMO zatrzymany (blokada bezpieczeństwa): {e}")
         print("DemoGuard:", e)
         sys.exit(2)
+    except (OkxError, requests.RequestException) as e:
+        connection_failed(st, send, now, e)
+        return
+    if st.pop("_conn_err", None):
+        send("✅ Bot DEMO: połączenie z OKX wróciło, bot działa normalnie.")
     commands(session, st, send)
     errors = []
     s2l = cl = None
